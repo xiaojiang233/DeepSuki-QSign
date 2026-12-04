@@ -1,0 +1,45 @@
+name: Build and test
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: bash src/build.sh
+      - run: python -m unittest discover -s tests
+      - run: python package_sources.py
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - shell: cmd
+        run: build_windows.bat
+      - run: python -m unittest discover -s tests
+      - run: python -m pip install pyinstaller==6.22.3
+      - shell: powershell
+        run: ./build_release.ps1
+      - shell: powershell
+        run: |
+          & .\dist\DeepSuki-QSign\DeepSuki-QSign.exe --help
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DeepSuki-QSign-windows-x64
+          path: dist/DeepSuki-QSign/
+          if-no-files-found: error

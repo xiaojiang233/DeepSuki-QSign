@@ -1,0 +1,33 @@
+services:
+  qsign:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    image: deepsuki-qsign:local
+    restart: unless-stopped
+    init: true
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "127.0.0.1:18080:18080"
+    environment:
+      DEEPSUKI_QSIGN_API_TOKEN: "${DEEPSUKI_QSIGN_API_TOKEN:-}"
+      DEEPSUKI_QSIGN_MANAGEMENT_TOKEN: "${DEEPSUKI_QSIGN_MANAGEMENT_TOKEN:-}"
+    volumes:
+      - qsign-runtime:/opt/deepsuki-qsign/app
+      - qsign-data:/opt/deepsuki-qsign/data
+      - qsign-logs:/opt/deepsuki-qsign/logs
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,mode=1777,size=64m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:18080/healthz >/dev/null"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 5m
+
+volumes:
+  qsign-runtime:
+  qsign-data:
+  qsign-logs:
