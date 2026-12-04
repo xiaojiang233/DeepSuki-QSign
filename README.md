@@ -35,7 +35,16 @@ ZIP 包含独立工作进程及 7-Zip，用户无需安装 Python、编译器或
 
 ## Linux x86-64
 
-从源码运行需要 Python 3、`dpkg-deb`、gcc 和 g++：
+从 Releases 下载 `DeepSuki-QSign-linux-x64.tar.gz`，核对 `SHA256SUMS.txt`，解压后运行：
+
+```sh
+tar -xzf DeepSuki-QSign-linux-x64.tar.gz
+cd DeepSuki-QSign
+bash start.sh --test
+bash start.sh --host 127.0.0.1 --port 18080
+```
+
+发布包包含 x86-64 工作进程和所需的备用库，仍需 Python 3 和 `dpkg-deb`。若系统的 glibc 与发布包不兼容，启动脚本会提示并尝试用本机 gcc/g++ 重编译。从源码运行也需要 gcc 和 g++：
 
 ```sh
 bash start.sh --test

@@ -5,7 +5,7 @@ import zipfile
 
 root = Path(__file__).resolve().parent
 output = root / "dist" / "deepsuki-qsign-source.zip"
-files = [root / name for name in ("README.md", "qsign_server.py", "start.sh", "stop.sh", "fetch_runtime.py", "prepare_windows.py", "launcher.py", "build_windows.bat", "build_release.ps1", "package_sources.py", "compose.yaml", ".dockerignore")]
+files = [root / name for name in ("README.md", "qsign_server.py", "start.sh", "stop.sh", "fetch_runtime.py", "prepare_windows.py", "launcher.py", "build_windows.bat", "build_release.ps1", "package_sources.py", "package_linux.py", "compose.yaml", ".dockerignore")]
 files += sorted((root / "src").glob("*"))
 files += sorted((root / "systemd").glob("*"))
 files += sorted((root / "docker").glob("*"))
