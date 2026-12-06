@@ -9,6 +9,14 @@ PORT="${DEEPSUKI_QSIGN_PORT:-18080}"
 MODE="fg"
 FORCE_REBUILD=0
 FORCE_HEADLESS="${DEEPSUKI_FORCE_HEADLESS_LIBS:-0}"
+RUNTIME_VERSION="3.2.36-55173"
+APP_DIR="$ROOT_DIR/app/$RUNTIME_VERSION"
+DATA_DIR="${DEEPSUKI_QSIGN_DATA_DIR:-$ROOT_DIR/data}"
+WORKER_DATA_DIR="${DEEPSUKI_QSIGN_WORKER_DATA_DIR:-$DATA_DIR/runtime/$RUNTIME_VERSION}"
+export DEEPSUKI_APP_DIR="$APP_DIR"
+export DEEPSUKI_WRAPPER_PATH="$APP_DIR/wrapper.node"
+export DEEPSUKI_QSIGN_DATA_DIR="$DATA_DIR"
+export DEEPSUKI_QSIGN_WORKER_DATA_DIR="$WORKER_DATA_DIR"
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -43,15 +51,17 @@ if ! command -v python3 >/dev/null 2>&1; then
 fi
 if [[ -n "${DEEPSUKI_SIGNER_DEB:-}" ]]; then
     python3 "$ROOT_DIR/fetch_runtime.py" --deb "$DEEPSUKI_SIGNER_DEB"
+elif [[ "${DEEPSUKI_QQ_RUNTIME_MIRROR:-0}" == "1" ]]; then
+    python3 "$ROOT_DIR/fetch_runtime.py" --mirror
 else
     python3 "$ROOT_DIR/fetch_runtime.py"
 fi
 
 chmod 755 "$ROOT_DIR/start.sh" "$ROOT_DIR/stop.sh" "$ROOT_DIR/src/build.sh" 2>/dev/null || true
 chmod 755 "$ROOT_DIR/bin/qsign_worker" 2>/dev/null || true
-mkdir -p "$ROOT_DIR/data" "$ROOT_DIR/logs"
-if ! chmod 700 "$ROOT_DIR/data" "$ROOT_DIR/logs"; then
-    echo "[warn] Could not set permissions on data/ and logs/." >&2
+mkdir -p "$DATA_DIR" "$WORKER_DATA_DIR" "$ROOT_DIR/logs"
+if ! chmod 700 "$WORKER_DATA_DIR" "$ROOT_DIR/logs"; then
+    echo "[warn] Could not set permissions on worker data and logs." >&2
 fi
 
 # 1. Verify worker binary compatibility (rebuild if glibc mismatch or missing)
@@ -78,8 +88,8 @@ FALLBACK_DIR="$ROOT_DIR/logs/.headless_active"
 rm -rf "$FALLBACK_DIR"
 mkdir -p "$FALLBACK_DIR"
 
-BASE_LD="$ROOT_DIR/stub:$ROOT_DIR/app:$ROOT_DIR/app/sharp-lib"
-MISSING_LIBS="$(LD_PRELOAD="$ROOT_DIR/stub/libqqhost.so" LD_LIBRARY_PATH="$BASE_LD" ldd "$ROOT_DIR/app/wrapper.node" 2>/dev/null | awk '/=> not found/ {print $1}' || true)"
+BASE_LD="$ROOT_DIR/stub:$APP_DIR:$APP_DIR/sharp-lib"
+MISSING_LIBS="$(LD_PRELOAD="$ROOT_DIR/stub/libqqhost.so" LD_LIBRARY_PATH="$BASE_LD" ldd "$APP_DIR/wrapper.node" 2>/dev/null | awk '/=> not found/ {print $1}' || true)"
 
 if [[ "$FORCE_HEADLESS" -eq 1 ]]; then
     cp -f "$ROOT_DIR/stub_headless/"*.so* "$FALLBACK_DIR/"
@@ -105,10 +115,10 @@ fi
 # 3. Smoke-check wrapper.node load
 echo "[check] Verifying wrapper.node load..."
 if ! LD_PRELOAD="$ROOT_DIR/stub/libqqhost.so" LD_LIBRARY_PATH="$CHECK_LD" \
-     DEEPSUKI_WRAPPER_PATH="$ROOT_DIR/app/wrapper.node" \
+     DEEPSUKI_WRAPPER_PATH="$APP_DIR/wrapper.node" \
      "$ROOT_DIR/bin/qsign_worker" --check; then
     echo "[error] wrapper.node check failed. Inspect missing libs via ldd." >&2
-    LD_PRELOAD="$ROOT_DIR/stub/libqqhost.so" LD_LIBRARY_PATH="$CHECK_LD" ldd "$ROOT_DIR/app/wrapper.node" || true
+    LD_PRELOAD="$ROOT_DIR/stub/libqqhost.so" LD_LIBRARY_PATH="$CHECK_LD" ldd "$APP_DIR/wrapper.node" || true
     exit 1
 fi
 
@@ -139,7 +149,7 @@ if [[ "$MODE" == "test" ]]; then
     SPID=$!
     trap 'kill "$SPID" 2>/dev/null || true; wait "$SPID" 2>/dev/null || true' EXIT
     python3 - "$TEST_PORT" <<'PY'
-import json, os, sys, time, urllib.request
+import json, os, sys, time, urllib.request, uuid
 port = int(sys.argv[1])
 base = f"http://127.0.0.1:{port}"
 opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -170,16 +180,27 @@ def post(path, obj):
     with opener.open(req, timeout=10) as r:
         return json.loads(r.read())
 
-res = post("/sign", {"cmd": "wtlogin.trans_emp", "seq": 4096, "src": "0011223344556677", "uin": "0"})
+device = {"machine_id": uuid.uuid4().hex}
+res = post("/sign", {**device, "cmd": "wtlogin.trans_emp", "seq": 4096, "src": "0011223344556677", "uin": "0"})
 sgn_len = len(res["value"]["sign"]) // 2
 ext_len = len(res["value"]["extra"]) // 2
-reqs = res.get("channel_requests", [])
+before = res.get("channel_requests", []) + post("/channel/poll", {**device, "wait_ms": 200})["requests"]
 assert sgn_len == 48 and ext_len == 29, (sgn_len, ext_len)
-if reqs:
-    comp = post("/channel/complete", {"id": reqs[0]["id"], "ok": True, "cmd": reqs[0]["cmd"], "data": "08001000"})
-    assert comp.get("ok") is True
-post("/channel/close", {})
-print(f"[selftest] PASS: healthz=ok sign={sgn_len}B extra={ext_len}B reqs={len(reqs)} complete_null_ctx=ok")
+report_command = "trpc.o3.report.Report.SsoReport"
+share_key_command = "trpc.o3.ecdh_access.EcdhAccess.SsoEstablishShareKey"
+assert [request["cmd"] for request in before] == [report_command]
+report = before[0]
+assert post("/channel/complete", {**device, "id": report["id"], "ok": True,
+                                "cmd": report["cmd"], "data": "08001000"})["ok"]
+session = post("/channel/session", {**device, "uin": "10001", "wait_ms": 200})
+assert session["ok"]
+after = session["requests"] + post("/channel/poll", {**device, "wait_ms": 200})["requests"]
+assert sorted(request["cmd"] for request in after) == sorted((share_key_command, report_command))
+share_key = next(request for request in after if request["cmd"] == share_key_command)
+assert post("/channel/complete", {**device, "id": share_key["id"], "ok": True,
+                                "cmd": share_key["cmd"], "data": "08001000"})["ok"]
+assert post("/channel/close", device)["ok"]
+print(f"[selftest] PASS: healthz=ok sign={sgn_len}B extra={ext_len}B session_transition=ok")
 PY
     exit 0
 fi

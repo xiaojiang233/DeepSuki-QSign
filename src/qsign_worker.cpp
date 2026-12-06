@@ -5,13 +5,14 @@
 #pragma comment(lib, "bcrypt.lib")
 #include <io.h>
 #include <fcntl.h>
-#include <filesystem>
 #else
 #include <dlfcn.h>
 #include <unistd.h>
 #endif
+#include <filesystem>
 #include <chrono>
 #include <condition_variable>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -25,11 +26,12 @@
 
 namespace {
 
-constexpr const char* kDefaultWrapperPath = "./app/wrapper.node";
 #ifdef _WIN32
-constexpr const char* kQua = "V1_WIN_NQ_9.9.37_54395_GW_B";
+constexpr const char* kDefaultWrapperPath = "./app/wrapper.node";
+constexpr const char* kQua = "V1_WIN_NQ_9.9.38_55173_GW_B";
 #else
-constexpr const char* kQua = "V1_LNX_NQ_3.2.35_54395_GW_B";
+constexpr const char* kDefaultWrapperPath = "./app/3.2.36-55173/wrapper.node";
+constexpr const char* kQua = "V1_LNX_NQ_3.2.36_55173_GW_B";
 #endif
 
 struct ChannelEvent {
@@ -51,8 +53,8 @@ std::unordered_map<uint64_t, PendingChannelCtx> g_pending;
 
 #ifdef _WIN32
 bool verify_windows_wrapper(const wchar_t* path) {
-    static constexpr uint8_t expected[] = {0xfe,0xd5,0x32,0xad,0x58,0xd2,0x40,0x4d,0xce,0xdf,0x28,0x58,0x55,0x4e,0x8f,0xa5,
-                                            0x2a,0x5f,0x4e,0x65,0xb2,0x71,0xc0,0x08,0xd2,0xfa,0xca,0x40,0x11,0xd7,0xd4,0xa2};
+    static constexpr uint8_t expected[] = {0x6f,0x6e,0x0d,0xbd,0xe6,0x0e,0xd2,0xd1,0xe1,0x1f,0xe3,0xbe,0xd9,0x52,0x0e,0x19,
+                                            0x7b,0x8c,0xe0,0x74,0xb8,0xc8,0x08,0x7d,0x2f,0xd3,0xde,0xb4,0x5f,0x85,0xe4,0x7a};
     BCRYPT_ALG_HANDLE algorithm = nullptr;
     BCRYPT_HASH_HANDLE hash = nullptr;
     FILE* file = nullptr;
@@ -248,6 +250,13 @@ int main(int argc, char** argv) {
     const uintptr_t base = reinterpret_cast<uintptr_t>(h);
     std::fprintf(stderr, "[qsign_worker] Windows runtime loaded\n");
 #else
+    // Reject an older runtime before dlopen: its offsets are incompatible.
+    constexpr uintmax_t kExpectedWrapperSize = 153422144;
+    std::error_code size_error;
+    if (std::filesystem::file_size(wrapper_path, size_error) != kExpectedWrapperSize || size_error) {
+        std::fprintf(ipc_out, "{\"ok\":false,\"error\":\"unsupported Linux wrapper size\"}\n");
+        return 1;
+    }
     void* h = dlopen(wrapper_path, RTLD_LAZY | RTLD_GLOBAL);
     if (!h) {
         std::fprintf(ipc_out, "{\"ok\":false,\"error\":\"dlopen failed\"}\n");
@@ -271,36 +280,39 @@ int main(int argc, char** argv) {
     using DeleteFn = void (*)(void*);
 
 #ifdef _WIN32
-    // QQ 9.9.37-54395 x64 only; the launcher verifies the wrapper SHA-256.
-    auto fn_ctor = reinterpret_cast<CtorFn>(base + 0x75d368);
-    auto fn_init_sec = reinterpret_cast<InitSecFn>(base + 0x75ea98);
-    auto fn_sign = reinterpret_cast<SignCbFn>(base + 0x75f35c);
-    auto fn_reg_chan = reinterpret_cast<RegisterChanFn>(base + 0xc05310);
-    auto fn_start_chan = reinterpret_cast<StartChanFn>(base + 0xc21160);
-    auto fn_complete_chan = reinterpret_cast<CompleteChanFn>(base + 0xc08c30);
-    auto fn_string_destroy = reinterpret_cast<DeleteFn>(base + 0x78ec00);
+    // QQ 9.9.38-55173 x64 only; the launcher verifies the wrapper SHA-256.
+    auto fn_ctor = reinterpret_cast<CtorFn>(base + 0x778ca8);
+    auto fn_dtor = reinterpret_cast<DeleteFn>(base + 0x77c9a2);
+    auto fn_init_sec = reinterpret_cast<InitSecFn>(base + 0x77a3d8);
+    auto fn_sign = reinterpret_cast<SignCbFn>(base + 0x77ac9c);
+    auto fn_reg_chan = reinterpret_cast<RegisterChanFn>(base + 0xc4ccf0);
+    auto fn_start_chan = reinterpret_cast<StartChanFn>(base + 0xc68b10);
+    auto fn_complete_chan = reinterpret_cast<CompleteChanFn>(base + 0xc50610);
+    auto fn_string_destroy = reinterpret_cast<DeleteFn>(base + 0x7ab1c0);
 #else
-    auto fn_ctor = reinterpret_cast<CtorFn>(base + 0x351fb20);
-    auto fn_init_sec = reinterpret_cast<InitSecFn>(base + 0x3522650);
-    auto fn_sign = reinterpret_cast<SignCbFn>(base + 0x3523110);
-    auto fn_reg_chan = reinterpret_cast<RegisterChanFn>(base + 0x684c14b);
-    auto fn_start_chan = reinterpret_cast<StartChanFn>(base + 0x6859ac5);
-    auto fn_complete_chan = reinterpret_cast<CompleteChanFn>(base + 0x68561ed);
+    // QQ Linux 3.2.36-55173 x86-64 only; qsign_server verifies the wrapper SHA-256.
+    auto fn_ctor = reinterpret_cast<CtorFn>(base + 0x358f330);
+    auto fn_dtor = reinterpret_cast<DeleteFn>(base + 0x3594100);
+    auto fn_init_sec = reinterpret_cast<InitSecFn>(base + 0x3591e60);
+    auto fn_sign = reinterpret_cast<SignCbFn>(base + 0x3592920);
+    auto fn_reg_chan = reinterpret_cast<RegisterChanFn>(base + 0x691b7a9);
+    auto fn_start_chan = reinterpret_cast<StartChanFn>(base + 0x69288aa);
+    auto fn_complete_chan = reinterpret_cast<CompleteChanFn>(base + 0x6924d35);
     auto fn_delete = reinterpret_cast<DeleteFn>(dlsym(h, "_ZdlPv"));
 #endif
 
-    uint8_t* obj = new uint8_t[0x4000];
-    std::memset(obj, 0, 0x4000);
+    alignas(std::max_align_t) uint8_t obj[0x4000]{};
     fn_ctor(obj);
     if (check_only) {
         std::fprintf(ipc_out, "{\"ok\":true}\n");
-        delete[] obj;
+        fn_dtor(obj);
         return 0;
     }
 
     bool initialized = false;
-    bool channel_registered = false;
-    std::string cur_uin = "0";
+    bool init_attempted = false;
+    std::string cur_uin;
+    fn_reg_chan(reinterpret_cast<void*>(&on_qsec_channel_request));
 
     std::fprintf(stderr, "[qsign_worker] ready\n");
 
@@ -335,11 +347,20 @@ int main(int argc, char** argv) {
                 data_dir.assign(decoded.begin(), decoded.end());
             }
 
-            if (!channel_registered) {
-                fn_reg_chan(reinterpret_cast<void*>(&on_qsec_channel_request));
-                fn_start_chan(1, kQua);
-                channel_registered = true;
+            if (init_attempted) {
+                // QSec::Init ignores new credentials once this instance is initialized.
+                fn_dtor(obj);
+                {
+                    std::lock_guard<std::mutex> lk(g_chan_mu);
+                    g_queue.clear();
+                    g_pending.clear();
+                }
+                std::memset(obj, 0, sizeof(obj));
+                fn_ctor(obj);
             }
+            init_attempted = true;
+            initialized = false;
+            cur_uin.clear();
 
             std::string empty_s;
             std::string qua_s = kQua;
@@ -352,13 +373,10 @@ int main(int argc, char** argv) {
             make_libcpp_string(secArgs + 4 * 24, machine_id);
             make_libcpp_string(dirArg, data_dir);
 
-            bool ok = fn_init_sec(obj, secArgs, dirArg);
-            if (ok && uin != cur_uin && uin != "0") {
-                fn_start_chan(1, uin.c_str());
-            }
+            const bool ok = fn_init_sec(obj, secArgs, dirArg);
             if (ok) {
                 initialized = true;
-                cur_uin = uin;
+                cur_uin = std::move(uin);
             }
             auto reqs = drain_requests(ok ? wait_ms : 0);
             std::fprintf(ipc_out, "{\"ok\":%s,\"requests\":", ok ? "true" : "false");
@@ -457,6 +475,11 @@ int main(int argc, char** argv) {
             fn_complete_chan(cb_label.c_str(), resp.data(),
                              static_cast<uint32_t>(resp.size()),
                              ok_flag ? 1 : 0, ctx_entry.ctx);
+            // Both runtimes use the UIN from QSec::Init as the channel session ID.
+            if (ok_flag && cur_uin.size() >= 4 &&
+                ctx_entry.cmd == "trpc.o3.ecdh_access.EcdhAccess.SsoEstablishShareKey") {
+                fn_start_chan(1, cur_uin.c_str());
+            }
             auto reqs = drain_requests(wait_ms);
             std::fprintf(stderr,
                          "[qsign_worker] complete id=%llu cmd=%s ok=%d resp_len=%zu next_reqs=%zu\n",
@@ -477,5 +500,6 @@ int main(int argc, char** argv) {
         }
     }
 
+    fn_dtor(obj);
     return 0;
 }

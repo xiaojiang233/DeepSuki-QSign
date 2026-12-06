@@ -3,7 +3,7 @@ from pathlib import Path
 import tarfile
 
 root = Path(__file__).resolve().parent
-files = [root / name for name in ("README.md", "LICENSE", "qsign_server.py", "start.sh", "stop.sh", "fetch_runtime.py")]
+files = [root / name for name in ("README.md", "LICENSE", "qsign_server.py", "qsign_log.py", "start.sh", "stop.sh", "fetch_runtime.py")]
 files += [root / "bin" / "qsign_worker"]
 for name in ("src", "systemd", "stub", "stub_headless"):
     directory = root / name

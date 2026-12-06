@@ -8,8 +8,8 @@ RUN bash src/build.sh
 FROM debian:bookworm-slim
 ENV DEEPSUKI_QSIGN_HOST=0.0.0.0 \
     DEEPSUKI_QSIGN_PORT=18080 \
-    DEEPSUKI_QSIGN_DATA_DIR=/opt/deepsuki-qsign/data \
-    HOME=/opt/deepsuki-qsign/data \
+    HOME=/opt/deepsuki-qsign/data/3.2.36-55173 \
+    CLICOLOR_FORCE=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -18,7 +18,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 10001 --home-dir /opt/deepsuki-qsign/data --shell /usr/sbin/nologin deepsuki
 WORKDIR /opt/deepsuki-qsign
-COPY qsign_server.py fetch_runtime.py start.sh stop.sh ./
+COPY qsign_server.py qsign_log.py fetch_runtime.py start.sh stop.sh ./
 COPY src/ ./src/
 COPY --from=builder /opt/deepsuki-qsign/bin/ ./bin/
 COPY --from=builder /opt/deepsuki-qsign/stub/ ./stub/

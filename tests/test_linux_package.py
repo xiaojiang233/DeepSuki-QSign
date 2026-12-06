@@ -9,7 +9,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 
 
-@unittest.skipUnless(os.getenv("QSIGN_TEST_LINUX_DEB"), "set QSIGN_TEST_LINUX_DEB to the pinned official DEB")
+@unittest.skipUnless(os.getenv("QSIGN_TEST_LINUX_DEB"), "set QSIGN_TEST_LINUX_DEB to the pinned 3.2.36-55173 DEB")
 class LinuxPackageTests(unittest.TestCase):
     def test_packaged_service(self):
         with tempfile.TemporaryDirectory(prefix="qsign-release-") as temp:

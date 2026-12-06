@@ -11,9 +11,13 @@ import sys
 import tempfile
 
 import prepare_windows
+import qsign_log
+
+LOGGER = qsign_log.get_logger("deepsuki.launcher", tag="launcher")
 
 
 def main() -> int:
+    qsign_log.init_console()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--installer", type=Path, help="use a previously downloaded official QQ installer")
     parser.add_argument("--host", default="127.0.0.1")
@@ -50,22 +54,23 @@ def main() -> int:
             rows = [json.loads(line) for line in proc.stdout.splitlines()]
             if proc.returncode or len(rows) != 3 or not all(row.get("ok") for row in rows) or not rows[1].get("sign"):
                 raise RuntimeError("签名服务自测失败。")
-        print("Windows 原生运行时和签名自测通过。")
+        LOGGER.success("Windows 原生运行时和签名自测通过。")
         return 0
     os.environ["DEEPSUKI_QSIGN_HOST"] = args.host
     os.environ["DEEPSUKI_QSIGN_PORT"] = str(args.port)
-    print(f"签名服务地址：http://{args.host}:{args.port}/sign", flush=True)
-    print("将此地址写入 QQNT 的 qq.sign_url，按 Ctrl+C 停止。", flush=True)
+    LOGGER.info(f"签名服务地址：http://{args.host}:{args.port}/sign")
+    LOGGER.info("将此地址写入 QQNT 的 qq.sign_url，按 Ctrl+C 停止。")
     import qsign_server
     sys.argv = [sys.argv[0]]
     return qsign_server.main()
 
 
 if __name__ == "__main__":
+    qsign_log.init_console()
     try:
         raise SystemExit(main())
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
-        print(f"启动失败：{error}", file=sys.stderr)
+        LOGGER.error(f"启动失败：{error}")
         if getattr(sys, "frozen", False) and sys.stdin.isatty():
             input("按 Enter 退出…")
         raise SystemExit(1)

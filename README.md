@@ -1,71 +1,130 @@
-# DeepSuki-QSign
+<div align="center">
+  <h1>DeepSuki-QSign</h1>
+  <p>独立的 QQNT 签名与安全通道服务 · 为 <strong>DeepSukiQQNT</strong> 提供跨平台签名协同</p>
 
-独立的 QQNT 签名与安全通道服务，提供 `/sign`、`/channel/*` 和 `/healthz`，可与 [DeepSukiQQNT](https://github.com/xiaojiang233/DeepSukiQQNT) 等兼容客户端配合使用。仓库不包含腾讯 QQ 的运行时二进制；启动程序从腾讯官方下载固定版本、校验后在用户本机提取。
+  <p>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-blue?style=flat-square" alt="License" /></a>
+    <img src="https://img.shields.io/badge/Linux%20x64-3.2.36--55173-green?style=flat-square" alt="Linux Runtime" />
+    <img src="https://img.shields.io/badge/Windows%20x64-9.9.38--55173-0078D6?style=flat-square" alt="Windows Runtime" />
+  </p>
 
-签名请求包括 QQ 号、设备标识和待签名的协议内容。发送到他人的服务时，这些数据会到达对方机器；API Key 只控制访问，不能加密数据。默认只在本机回环监听，跨机器使用时请使用可信的加密隧道并自行保护访问凭据。
+  <p>
+    <a href="#linux-x86-64">Linux 部署</a> ·
+    <a href="#windows-x64">Windows 部署</a> ·
+    <a href="#http-接口">HTTP 接口</a> ·
+    <a href="https://github.com/xiaojiang233/DeepSukiQQNT">DeepSukiQQNT 主项目</a>
+  </p>
+</div>
 
-## Windows x64：下载后双击
+---
 
-从本项目 Releases 下载 Windows x64 ZIP，核对 `SHA256SUMS.txt` 后解压，双击 `DeepSuki-QSign.exe`。首次启动会下载腾讯官方 QQ `9.9.37-54395` 安装包、核对 SHA-256 并在 `%LOCALAPPDATA%\DeepSuki-QSign\runtime` 提取运行时；不会安装或修改现有 QQ。下载约 319 MiB，提取需要额外磁盘空间。服务地址为 `http://127.0.0.1:18080/sign`；关闭控制台窗口或按 Ctrl+C 停止。
+DeepSuki-QSign 封装了独立工作进程 `qsign_worker` 与 HTTP 网关，提供常规包签名（`/sign`）、安全通道协同（`/channel/*`）与运维管理接口（`/management/v1/*`）。
 
-ZIP 包含独立工作进程及 7-Zip，用户无需安装 Python、编译器或 7-Zip。服务不包含 QQ 安装包、`wrapper.node` 或其他 QQ 运行时文件。7-Zip 的许可文件随发布包一并提供。
+仓库本身**不包含**任何外部专有安装包或运行时动态库；初次运行由程序拉取对应版本安装包并按固定 SHA-256 校验后提取所需组件。
 
-可在 PowerShell 中执行自测，或复用已下载的同版本官方安装包：
+> 签名接口会收到账号标识、设备标识与待签名协议内容；`DEEPSUKI_QSIGN_API_TOKEN` 只负责鉴权，不加密传输载荷。建议监听本地回环或仅在私有可信网络中使用。
 
-```powershell
-.\DeepSuki-QSign.exe --test
-.\DeepSuki-QSign.exe --installer 'D:\Downloads\QQ_9.9.37_261103_x64_01.exe'
-```
+## 匹配版本
 
-安装包和 `wrapper.node` 等关键文件均校验固定 SHA-256。版本不同或校验失败时程序停止；固定偏移只适用于该版本，不要替换为其他版本的模块。工作数据保存在 `%LOCALAPPDATA%\DeepSuki-QSign\data`，可设置 `DEEPSUKI_QSIGN_HOME` 更改目录。
+| 平台 | 对应 QQ 版本 | 主程序 `qq.platform` 配置 |
+| --- | --- | --- |
+| Linux x86-64 | `3.2.36-55173` | `linux-latest` / `linux` |
+| Windows x64 | `9.9.38-55173` | `windows-latest` |
 
-从源码运行时，需要 Python 3.10+、MSVC x64 和 7-Zip。在 x64 Visual Studio Developer Command Prompt 中运行 `build_windows.bat`，再运行 `python launcher.py`。从源码制作可执行程序还需 PyInstaller，执行 `build_release.ps1`。
-
-## 与 DeepSukiQQNT 联动
-
-签名服务与 QQNT 在同一台 Windows 电脑上时，QQNT 配置中设置：
-
-```json
-{"qq": {"sign_url": "http://127.0.0.1:18080/sign", "platform": "windows-latest"}}
-```
-
-请把字段合并到已有的 `qq` 对象，保留原配置和设备标识。Windows 运行时使用 Windows QQ 的 QUA；切换平台配置可能影响已有登录会话，修改前请备份配置和登录凭据。服务启动或 `/healthz` 返回成功不代表 QQ 已登录，须由用户扫码并确认 QQNT 出现 `[session] Online!`。Windows 工作进程的初始化、模拟签名和安全通道回调已在本机验证；真实账号的完整登录仍需实机验证。
-
-如需启用 API Key，在启动服务前设置 `DEEPSUKI_QSIGN_API_TOKEN`，并在 QQNT 中设置相同的环境变量或 `qq.sign_api_key`。环境变量非空时优先。Key 最多 512 个不含空格的可打印 ASCII 字符。`/sign` 和 `/channel/*` 需要 Bearer 认证，`/healthz` 不需要。
+---
 
 ## Linux x86-64
 
-从 Releases 下载 `DeepSuki-QSign-linux-x64.tar.gz`，核对 `SHA256SUMS.txt`，解压后运行：
+### Docker（推荐）
 
-```sh
-tar -xzf DeepSuki-QSign-linux-x64.tar.gz
-cd DeepSuki-QSign
-bash start.sh --test
-bash start.sh --host 127.0.0.1 --port 18080
-```
-
-发布包包含 x86-64 工作进程和所需的备用库，仍需 Python 3 和 `dpkg-deb`。若系统的 glibc 与发布包不兼容，启动脚本会提示并尝试用本机 gcc/g++ 重编译。从源码运行也需要 gcc 和 g++：
-
-```sh
-bash start.sh --test
-bash start.sh --host 127.0.0.1 --port 18080
-```
-
-启动脚本从腾讯官方下载并校验 Linux QQ `3.2.35-54395` 运行时，提取到 `app/`；也可设置 `DEEPSUKI_SIGNER_DEB` 指向相同版本的现有 DEB。Linux 使用 Linux QUA，QQNT 使用对应的 `linux-latest` 配置。
-
-Docker 部署：
+配合 DeepSukiQQNT 根目录 `compose.yaml` 使用，或在本仓库单独启动：
 
 ```sh
 docker compose up -d --build
 docker compose logs -f qsign
 ```
 
-容器在首次启动时下载运行时，健康检查初始等待期为 5 分钟。容器端口默认只发布到宿主机回环；QQNT 如果运行在另一个容器中，需要加入受信任的同一 Docker 网络并使用签名服务的容器地址，不能把容器内的 `127.0.0.1` 当成宿主机。
+首次启动会自动拉取 Linux `3.2.36-55173` 运行时包并校验 SHA-256，健康检查初始等待时间为 5 分钟。若主下载源返回 403 或超时，下载器会记录提醒并自动切换至备用镜像并完成 SHA-256 校验。
 
-## 管理接口与测试
+常用环境变量：
+- `DEEPSUKI_QQ_RUNTIME_MIRROR=1`：跳过直连直接使用备用镜像拉取
+- `DEEPSUKI_SIGNER_DEB=/path/to/runtime.deb`：使用本地已有 DEB 安装包
 
-设置独立的 `DEEPSUKI_QSIGN_MANAGEMENT_TOKEN`（至少 16 个不含空格的可打印 ASCII 字符）后，可使用 `/management/v1/capabilities`、`/status`、`/config`、`/validate` 和 `/save` 管理 worker 限额与空闲回收时间；修改后重启生效。管理令牌与签名 API Key 不同。
+### 预编译压缩包 / 源码运行
 
-`python -m unittest discover -s tests` 运行不需要 QQ 账号的测试。设置 `QSIGN_TEST_WRAPPER` 和 `QSIGN_TEST_WORKER` 后，Windows 集成测试会使用固定测试数据验证原生模块、HTTP 签名和安全通道，不会登录账号。
+需要 Python 3、`dpkg-deb`（源码编译需 `gcc`/`g++`）：
 
-本项目按 [AGPL-3.0-only](LICENSE) 授权；腾讯 QQ 及其运行时文件适用各自的许可条款，不包含在本项目发行物中。
+```sh
+bash start.sh --test                          # 拉取校验运行时并完成自检
+bash start.sh --host 127.0.0.1 --port 18080   # 启动服务
+```
+
+提取的运行时位于 `app/3.2.36-55173/`，worker 运行状态位于 `data/runtime/3.2.36-55173/`（可用 `DEEPSUKI_QSIGN_DATA_DIR` / `DEEPSUKI_QSIGN_WORKER_DATA_DIR` 自定义）。
+
+---
+
+## Windows x64
+
+### 预编译程序
+
+下载适配 `9.9.38-55173` 的发行包并核对 `SHA256SUMS.txt` 后运行 `DeepSuki-QSign.exe`（内置工作进程与 7-Zip，无需安装 Python 或编译器）：
+
+```powershell
+.\DeepSuki-QSign.exe --test
+.\DeepSuki-QSign.exe --installer 'D:\Downloads\installer.exe'  # 可选：指定本地安装包
+```
+
+首次启动会下载并校验对应版本安装包，数据目录默认在 `%LOCALAPPDATA%\DeepSuki-QSign`（可通过 `DEEPSUKI_QSIGN_HOME` 调整），监听 `http://127.0.0.1:18080/sign`。
+
+### 从源码编译
+
+在安装了 Python 3.10+、MSVC x64（x64 Native Tools Command Prompt）与 7-Zip 的终端中运行：
+
+```bat
+build_windows.bat
+python launcher.py --test
+python launcher.py
+```
+
+在 `DeepSukiQQNT` 配置的 `qq` 段中保留原 `guid` 与凭据，合并如下字段即可：
+
+```json
+{
+  "qq": {
+    "sign_url": "http://127.0.0.1:18080/sign",
+    "platform": "windows-latest"
+  }
+}
+```
+
+---
+
+## HTTP 接口
+
+| 路径 | 方法 | 鉴权 | 说明 |
+| --- | --- | --- | --- |
+| `/healthz` | `GET` | 无 | 运行时与服务健康探针 |
+| `/sign` | `POST` | 可选 `API Token` | 常规包签名 |
+| `/channel/session` | `POST` | 可选 `API Token` | 重建或切换签名会话上下文并拉取初始通道请求 |
+| `/channel/poll` | `POST` | 可选 `API Token` | 拉取待发送安全通道请求 |
+| `/channel/complete` | `POST` | 可选 `API Token` | 回传服务端通道响应并推进安全通道建链 |
+| `/channel/close` | `POST` | 可选 `API Token` | 释放设备对应的安全通道会话 |
+| `/management/v1/*` | `GET` / `POST` | 必填 `Management Token` | 查询运行状态与动态更新 `max_workers` 等配置（保存至 `management.json`，重启生效） |
+
+- `DEEPSUKI_QSIGN_API_TOKEN`：可选，最多 512 个不含空格的可见 ASCII 字符；开启后主程序需配置相同的环境变量或 `qq.sign_api_key`。
+- `DEEPSUKI_QSIGN_MANAGEMENT_TOKEN`：至少 16 个不含空格的可见 ASCII 字符，与 API Token 独立。
+
+---
+
+## 日志与开发测试
+
+- **统一日志输出**：通过 `qsign_log.py` 统一输出 `HH:MM:SS [标签]`（覆盖 `qsign`、`qsign_worker`、`qsign-http` 状态码分级、`setup` 与 `launcher`），Docker 镜像默认开启 `CLICOLOR_FORCE=1`，Windows 控制台自动启用 UTF-8 与彩色转义，设置 `NO_COLOR=1` 自动切换纯文本。
+- **运行单元测试**：
+
+```sh
+python -m unittest discover -s tests
+```
+
+## License
+
+本项目自有代码按 [GNU AGPL v3.0 only](LICENSE) 开源授权；官方运行时及第三方组件遵循各自原有的许可协议。

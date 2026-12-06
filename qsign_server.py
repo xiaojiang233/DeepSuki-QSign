@@ -24,12 +24,23 @@ import tempfile
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import qsign_log
+
+LOGGER = qsign_log.get_logger("deepsuki.qsign", tag="qsign")
+WORKER_LOGGER = qsign_log.get_logger("deepsuki.qsign.worker", tag="qsign_worker")
+HTTP_LOGGER = qsign_log.get_logger("deepsuki.qsign.http", tag="qsign-http")
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 BIN_DIR = os.path.join(BASE_DIR, "bin")
 QSIGN_WORKER = os.environ.get("DEEPSUKI_QSIGN_WORKER") or os.path.join(BIN_DIR, "qsign_worker.exe" if os.name == "nt" else "qsign_worker")
-APP_DIR = os.environ.get("DEEPSUKI_APP_DIR") or os.path.join(BASE_DIR, "app")
+LINUX_RUNTIME_VERSION = "3.2.36-55173"
+LINUX_WRAPPER_SHA256 = "81e4fc55328996902706dedecddb145114a74bf805702632ac6685027bd23c77"
+LINUX_RUNTIME_READY = False
+APP_DIR = os.environ.get("DEEPSUKI_APP_DIR") or os.path.join(
+    BASE_DIR, "app", LINUX_RUNTIME_VERSION if os.name != "nt" else "")
 STUB_DIR = os.environ.get("DEEPSUKI_STUB_DIR") or os.path.join(BASE_DIR, "stub")
-BASE_DATA_DIR = os.environ.get("DEEPSUKI_QSIGN_DATA_DIR") or os.path.join(BASE_DIR, "data")
+BASE_DATA_DIR = os.environ.get("DEEPSUKI_QSIGN_DATA_DIR") or os.path.join(
+    BASE_DIR, "data")
 WRAPPER_PATH = os.environ.get("DEEPSUKI_WRAPPER_PATH") or os.path.join(APP_DIR, "wrapper.node")
 API_TOKEN = os.environ.get("DEEPSUKI_QSIGN_API_TOKEN", "")
 MANAGEMENT_TOKEN = os.environ.get("DEEPSUKI_QSIGN_MANAGEMENT_TOKEN", "")
@@ -83,6 +94,15 @@ def _save_management_config(config):
     finally:
         if name and os.path.exists(name):
             os.unlink(name)
+
+
+def verify_linux_wrapper(path: str) -> bool:
+    try:
+        with open(path, "rb") as wrapper:
+            digest = hashlib.file_digest(wrapper, "sha256").hexdigest() if hasattr(hashlib, "file_digest") else hashlib.sha256(wrapper.read()).hexdigest()
+    except OSError:
+        return False
+    return digest == LINUX_WRAPPER_SHA256
 
 
 try:
@@ -160,7 +180,10 @@ def validate_hex(raw, allow_empty: bool = True) -> str:
 class WorkerHandle:
     def __init__(self, key: str):
         self.key = key
-        self.data_dir = os.path.join(BASE_DATA_DIR, f"m_{key}")
+        worker_data_root = os.environ.get("DEEPSUKI_QSIGN_WORKER_DATA_DIR") or (
+            os.path.join(BASE_DATA_DIR, "runtime", LINUX_RUNTIME_VERSION)
+            if os.name != "nt" else BASE_DATA_DIR)
+        self.data_dir = os.path.join(worker_data_root, f"m_{key}")
         self.lock = threading.Lock()
         self.proc = None
         self.stderr_thread = None
@@ -199,8 +222,13 @@ class WorkerHandle:
                 for line in proc_ref.stderr:
                     clean = line.rstrip("\r\n")
                     if clean and clean.startswith("[qsign_worker]"):
-                        sys.stderr.write(f"{clean}\n")
-                        sys.stderr.flush()
+                        msg = clean[len("[qsign_worker]"):].lstrip()
+                        if "dropped" in msg or "failed" in msg:
+                            WORKER_LOGGER.warning(msg)
+                        elif msg in {"ready", "Windows runtime loaded"}:
+                            WORKER_LOGGER.success(msg)
+                        else:
+                            WORKER_LOGGER.info(msg)
             except Exception:
                 pass
 
@@ -419,7 +447,8 @@ class Handler(BaseHTTPRequestHandler):
                     active_workers = len(POOL._workers)
                 self._reply(200, {"api_version": "1", "ok": True,
                                   "worker_count": active_workers,
-                                  "runtime_ready": os.path.isfile(WRAPPER_PATH)})
+                                  "runtime_ready": (LINUX_RUNTIME_READY if os.name != "nt"
+                                                    else os.path.isfile(WRAPPER_PATH))})
             else:
                 try:
                     with CONFIG_LOCK:
@@ -555,10 +584,18 @@ class Handler(BaseHTTPRequestHandler):
         self._reply(404, {"error": "not found"})
 
     def log_message(self, fmt, *args):
-        sys.stderr.write("%s %s\n" % (self.address_string(), fmt % args))
+        text = fmt % args
+        use_color = qsign_log.stream_supports_color(sys.stdout)
+        if len(args) >= 2:
+            req_text, status_text = str(args[0]), str(args[1])
+            rest = f" {args[2]}" if len(args) >= 3 else ""
+            text = f'"{req_text}" {qsign_log.format_http_status(status_text, use_color)}{rest}'
+        HTTP_LOGGER.info("%s %s", self.address_string(), text)
 
 
 def main() -> int:
+    global LINUX_RUNTIME_READY
+    qsign_log.init_console()
     os.makedirs(BASE_DATA_DIR, mode=0o700, exist_ok=True)
     try:
         os.chmod(BASE_DATA_DIR, 0o700)
@@ -574,18 +611,23 @@ def main() -> int:
             host = argv[i + 1]
 
     if not os.path.exists(QSIGN_WORKER):
-        print(f"qsign_worker not found at {QSIGN_WORKER}", file=sys.stderr)
+        LOGGER.error(f"qsign_worker not found at {QSIGN_WORKER}")
         return 1
     if not os.path.exists(WRAPPER_PATH):
-        print(f"wrapper.node not found at {WRAPPER_PATH}", file=sys.stderr)
+        LOGGER.error(f"wrapper.node not found at {WRAPPER_PATH}")
         return 1
     if os.name == "nt":
-        expected = "fed532ad58d2404dcedf2858554e8fa52a5f4e65b271c008d2faca4011d7d4a2"
+        expected = "6f6e0dbde60ed2d1e11fe3bed9520e197b8ce074b8c8087d2fd3deb45f85e47a"
         with open(WRAPPER_PATH, "rb") as wrapper:
             digest = hashlib.file_digest(wrapper, "sha256").hexdigest() if hasattr(hashlib, "file_digest") else hashlib.sha256(wrapper.read()).hexdigest()
         if digest != expected:
-            print("Unsupported Windows wrapper.node: SHA-256 mismatch", file=sys.stderr)
+            LOGGER.error("Unsupported Windows wrapper.node: SHA-256 mismatch")
             return 1
+    else:
+        if not verify_linux_wrapper(WRAPPER_PATH):
+            LOGGER.error(f"Unsupported Linux wrapper.node for {LINUX_RUNTIME_VERSION}: SHA-256 mismatch")
+            return 1
+        LINUX_RUNTIME_READY = True
 
     ThreadingHTTPServer.allow_reuse_address = True
     server = ThreadingHTTPServer((host, port), Handler)
@@ -596,11 +638,11 @@ def main() -> int:
     signal.signal(signal.SIGTERM, _shutdown)
     signal.signal(signal.SIGINT, _shutdown)
 
-    print(f"[qsign] listening on http://{host}:{port} (worker={QSIGN_WORKER})", flush=True)
+    LOGGER.success(f"listening on http://{host}:{port} (worker={QSIGN_WORKER})")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        print("[qsign] shutting down...", flush=True)
+        LOGGER.warning("shutting down...")
     finally:
         server.server_close()
         POOL.close_all()

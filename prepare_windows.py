@@ -10,13 +10,17 @@ import sys
 import tempfile
 import urllib.request
 
-VERSION = "9.9.37-54395"
-URL = "https://qqdl.gtimg.cn/qqfile/QQNT/9.9.37/beta/a2ca1b61/QQ9.9.37.54395_x64.exe"
-INSTALLER_SHA256 = "5cd7c13e36b391f88b2ad272fa870d74f476135b64244844ec0ad7ac7b411b48"
+import qsign_log
+
+LOGGER = qsign_log.get_logger("deepsuki.setup.windows", tag="setup")
+
+VERSION = "9.9.38-55173"
+URL = "https://qqdl.gtimg.cn/qqfile/QQNT/9.9.38/beta/8742bdc3/QQ9.9.38.55173_x64.exe"
+INSTALLER_SHA256 = "210da461038eed54d757084d74cc9bee4a2f04ca4fbecab91d332b0b3b627e45"
 REQUIRED = {
-    "QQNT.dll": "cead5c2d4e1e1ffc953abd85dd8bd875087bf6b9c9c09f22909dbde376c467d7",
-    "ffmpeg.dll": "5cac5d50179c5c848605bdcbbda307dbe28bf666428dec5f11c8423ba09e9b73",
-    "resources/app/wrapper.node": "fed532ad58d2404dcedf2858554e8fa52a5f4e65b271c008d2faca4011d7d4a2",
+    "QQNT.dll": "8d082eebcae5744062f111c29a6ba1b9ef039f66cc6257a0ae405dfedbaec456",
+    "ffmpeg.dll": "224e4707ec9e7298eef1882921f3eac34f6caf15810c76a77f527fea4d68322d",
+    "resources/app/wrapper.node": "6f6e0dbde60ed2d1e11fe3bed9520e197b8ce074b8c8087d2fd3deb45f85e47a",
 }
 
 
@@ -57,14 +61,14 @@ def prepare(runtime_dir: Path, installer: Path | None = None) -> Path:
         tmp = Path(tmp)
         setup = installer if installer is not None else tmp / "qq-setup.exe"
         if installer is None:
-            print("正在下载腾讯官方 QQ 安装包，约 319 MiB…", flush=True)
+            LOGGER.info("正在下载腾讯官方 QQ 安装包，约 319 MiB…")
             with urllib.request.urlopen(URL, timeout=90) as response, setup.open("wb") as out:
                 shutil.copyfileobj(response, out, length=1024 * 1024)
         if sha256(setup) != INSTALLER_SHA256:
             raise RuntimeError("官方 QQ 安装包 SHA-256 不匹配，已停止提取。")
         extracted = tmp / "extract"
         extracted.mkdir()
-        print("正在提取官方运行时，不会安装或修改现有 QQ…", flush=True)
+        LOGGER.info("正在提取官方运行时，不会安装或修改现有 QQ…")
         command = [str(find_7zip()), "x", "-y", f"-o{extracted}", str(setup), f"Files/versions/{VERSION}/*"]
         subprocess.run(command, check=True, stdout=subprocess.DEVNULL)
         source = extracted / "Files" / "versions" / VERSION
