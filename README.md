@@ -6,13 +6,15 @@
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-blue?style=flat-square" alt="License" /></a>
     <img src="https://img.shields.io/badge/Linux%20x64-3.2.36--55173-green?style=flat-square" alt="Linux Runtime" />
     <img src="https://img.shields.io/badge/Windows%20x64-9.9.38--55173-0078D6?style=flat-square" alt="Windows Runtime" />
+    <img src="https://img.shields.io/badge/QQ%E7%BE%A4-1138937540-12B7F5?style=flat-square" alt="QQ 交流群 1138937540" />
   </p>
 
   <p>
     <a href="#linux-x86-64">Linux 部署</a> ·
     <a href="#windows-x64">Windows 部署</a> ·
     <a href="#http-接口">HTTP 接口</a> ·
-    <a href="https://github.com/xiaojiang233/DeepSukiQQNT">DeepSukiQQNT 主项目</a>
+    <a href="https://github.com/xiaojiang233/DeepSukiQQNT">DeepSukiQQNT 主项目</a> ·
+    QQ 交流群：<code>1138937540</code>
   </p>
 </div>
 
