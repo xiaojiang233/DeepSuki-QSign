@@ -5,7 +5,7 @@
   <p>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-blue?style=flat-square" alt="License" /></a>
     <img src="https://img.shields.io/badge/Linux%20x64-3.2.36--55173-green?style=flat-square" alt="Linux Runtime" />
-    <img src="https://img.shields.io/badge/Windows%20x64-9.9.38--55173-0078D6?style=flat-square" alt="Windows Runtime" />
+    <img src="https://img.shields.io/badge/Windows%20x64-9.9.38--55398-0078D6?style=flat-square" alt="Windows Runtime" />
     <img src="https://img.shields.io/badge/QQ%E7%BE%A4-1138937540-12B7F5?style=flat-square" alt="QQ 交流群 1138937540" />
   </p>
 
@@ -31,7 +31,7 @@ DeepSuki-QSign 封装了独立工作进程 `qsign_worker` 与 HTTP 网关，提�
 | 平台 | 对应 QQ 版本 | 主程序 `qq.platform` 配置 |
 | --- | --- | --- |
 | Linux x86-64 | `3.2.36-55173` | `linux-latest` / `linux` |
-| Windows x64 | `9.9.38-55173` | `windows-latest` |
+| Windows x64 | `9.9.38-55398` | `windows-latest` |
 
 ---
 
@@ -69,7 +69,7 @@ bash start.sh --host 127.0.0.1 --port 18080   # 启动服务
 
 ### 预编译程序
 
-下载适配 `9.9.38-55173` 的发行包并核对 `SHA256SUMS.txt` 后运行 `DeepSuki-QSign.exe`（内置工作进程与 7-Zip，无需安装 Python 或编译器）：
+下载适配 `9.9.38-55398` 的发行包并核对 `SHA256SUMS.txt` 后运行 `DeepSuki-QSign.exe`（内置工作进程与 7-Zip，无需安装 Python 或编译器）：
 
 ```powershell
 .\DeepSuki-QSign.exe --test
