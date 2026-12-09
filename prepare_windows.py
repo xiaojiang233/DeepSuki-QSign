@@ -14,13 +14,13 @@ import qsign_log
 
 LOGGER = qsign_log.get_logger("deepsuki.setup.windows", tag="setup")
 
-VERSION = "9.9.38-55173"
-URL = "https://qqdl.gtimg.cn/qqfile/QQNT/9.9.38/beta/8742bdc3/QQ9.9.38.55173_x64.exe"
-INSTALLER_SHA256 = "210da461038eed54d757084d74cc9bee4a2f04ca4fbecab91d332b0b3b627e45"
+VERSION = "9.9.38-55398"
+URL = "https://qqdl.gtimg.cn/qqfile/qqntv2/9.9.38/release/35c0ae46/QQ_9.9.38_261207_x64_01.exe"
+INSTALLER_SHA256 = "5696a689401cfd722d9e2e6008e887e19c26b95420b198c06b7d982f57c279d7"
 REQUIRED = {
     "QQNT.dll": "8d082eebcae5744062f111c29a6ba1b9ef039f66cc6257a0ae405dfedbaec456",
     "ffmpeg.dll": "224e4707ec9e7298eef1882921f3eac34f6caf15810c76a77f527fea4d68322d",
-    "resources/app/wrapper.node": "6f6e0dbde60ed2d1e11fe3bed9520e197b8ce074b8c8087d2fd3deb45f85e47a",
+    "resources/app/wrapper.node": "db0a08cdb62c49fc3cb324e4a004e85f8950d553eccded1af85f8f6eff95ca1b",
 }
 
 

@@ -28,7 +28,7 @@ namespace {
 
 #ifdef _WIN32
 constexpr const char* kDefaultWrapperPath = "./app/wrapper.node";
-constexpr const char* kQua = "V1_WIN_NQ_9.9.38_55173_GW_B";
+constexpr const char* kQua = "V1_WIN_NQ_9.9.38_55398_GW_B";
 #else
 constexpr const char* kDefaultWrapperPath = "./app/3.2.36-55173/wrapper.node";
 constexpr const char* kQua = "V1_LNX_NQ_3.2.36_55173_GW_B";
@@ -53,8 +53,8 @@ std::unordered_map<uint64_t, PendingChannelCtx> g_pending;
 
 #ifdef _WIN32
 bool verify_windows_wrapper(const wchar_t* path) {
-    static constexpr uint8_t expected[] = {0x6f,0x6e,0x0d,0xbd,0xe6,0x0e,0xd2,0xd1,0xe1,0x1f,0xe3,0xbe,0xd9,0x52,0x0e,0x19,
-                                            0x7b,0x8c,0xe0,0x74,0xb8,0xc8,0x08,0x7d,0x2f,0xd3,0xde,0xb4,0x5f,0x85,0xe4,0x7a};
+    static constexpr uint8_t expected[] = {0xdb,0x0a,0x08,0xcd,0xb6,0x2c,0x49,0xfc,0x3c,0xb3,0x24,0xe4,0xa0,0x04,0xe8,0x5f,
+                                            0x89,0x50,0xd5,0x53,0xec,0xcd,0xed,0x1a,0xf8,0x5f,0x8f,0x6e,0xff,0x95,0xca,0x1b};
     BCRYPT_ALG_HANDLE algorithm = nullptr;
     BCRYPT_HASH_HANDLE hash = nullptr;
     FILE* file = nullptr;
@@ -280,15 +280,15 @@ int main(int argc, char** argv) {
     using DeleteFn = void (*)(void*);
 
 #ifdef _WIN32
-    // QQ 9.9.38-55173 x64 only; the launcher verifies the wrapper SHA-256.
-    auto fn_ctor = reinterpret_cast<CtorFn>(base + 0x778ca8);
-    auto fn_dtor = reinterpret_cast<DeleteFn>(base + 0x77c9a2);
-    auto fn_init_sec = reinterpret_cast<InitSecFn>(base + 0x77a3d8);
-    auto fn_sign = reinterpret_cast<SignCbFn>(base + 0x77ac9c);
-    auto fn_reg_chan = reinterpret_cast<RegisterChanFn>(base + 0xc4ccf0);
-    auto fn_start_chan = reinterpret_cast<StartChanFn>(base + 0xc68b10);
-    auto fn_complete_chan = reinterpret_cast<CompleteChanFn>(base + 0xc50610);
-    auto fn_string_destroy = reinterpret_cast<DeleteFn>(base + 0x7ab1c0);
+    // QQ 9.9.38-55398 x64 only; the launcher verifies the wrapper SHA-256.
+    auto fn_ctor = reinterpret_cast<CtorFn>(base + 0x778b08);
+    auto fn_dtor = reinterpret_cast<DeleteFn>(base + 0x77c802);
+    auto fn_init_sec = reinterpret_cast<InitSecFn>(base + 0x77a238);
+    auto fn_sign = reinterpret_cast<SignCbFn>(base + 0x77aafc);
+    auto fn_reg_chan = reinterpret_cast<RegisterChanFn>(base + 0xc4cb50);
+    auto fn_start_chan = reinterpret_cast<StartChanFn>(base + 0xc68970);
+    auto fn_complete_chan = reinterpret_cast<CompleteChanFn>(base + 0xc50470);
+    auto fn_string_destroy = reinterpret_cast<DeleteFn>(base + 0x7ab020);
 #else
     // QQ Linux 3.2.36-55173 x86-64 only; qsign_server verifies the wrapper SHA-256.
     auto fn_ctor = reinterpret_cast<CtorFn>(base + 0x358f330);
