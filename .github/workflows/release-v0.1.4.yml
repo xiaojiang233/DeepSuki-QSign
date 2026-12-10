@@ -1,0 +1,99 @@
+name: Release v0.1.4 (one-off)
+on:
+  push:
+    branches: ['release/v0.1.4-run']
+    paths: ['.github/workflows/release-v0.1.4.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 'a62935a738f6a9e5d6ff433201f1957a63ff144e'
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: bash src/build.sh
+      - run: python -m unittest discover -s tests
+      - run: python package_linux.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qsign-linux-x64
+          path: dist/DeepSuki-QSign-linux-x64.tar.gz
+          if-no-files-found: error
+  package:
+    needs: linux
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 'a62935a738f6a9e5d6ff433201f1957a63ff144e'
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - shell: cmd
+        run: build_windows.bat
+      - run: python -m unittest discover -s tests
+      - run: python -m pip install pyinstaller==6.22.3
+      - uses: actions/download-artifact@v4
+        with:
+          name: qsign-linux-x64
+          path: dist
+      - shell: powershell
+        run: |
+          ./build_release.ps1
+          & .\dist\DeepSuki-QSign\DeepSuki-QSign.exe --help
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Compress-Archive -Path dist\DeepSuki-QSign -DestinationPath dist\DeepSuki-QSign-windows-x64.zip
+          python package_sources.py
+          $files = @('dist\DeepSuki-QSign-windows-x64.zip', 'dist\DeepSuki-QSign-linux-x64.tar.gz', 'dist\deepsuki-qsign-source.zip')
+          $lines = $files | ForEach-Object { (Get-FileHash -Algorithm SHA256 $_).Hash.ToLower() + '  ' + (Split-Path -Leaf $_) }
+          [IO.File]::WriteAllLines((Join-Path (Get-Location) 'dist\SHA256SUMS.txt'), $lines, [Text.Encoding]::ASCII)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DeepSuki-QSign-release
+          path: |
+            dist/DeepSuki-QSign-windows-x64.zip
+            dist/DeepSuki-QSign-linux-x64.tar.gz
+            dist/deepsuki-qsign-source.zip
+            dist/SHA256SUMS.txt
+
+  publish:
+    needs: package
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: DeepSuki-QSign-release
+          path: dist
+      - name: Verify and publish packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=v0.1.4
+          target=a62935a738f6a9e5d6ff433201f1957a63ff144e
+          cd dist
+          test "$(wc -l < SHA256SUMS.txt)" -eq 3
+          for file in DeepSuki-QSign-windows-x64.zip DeepSuki-QSign-linux-x64.tar.gz deepsuki-qsign-source.zip; do
+            test -s "$file"
+            grep -Fq "  $file" SHA256SUMS.txt
+          done
+          sha256sum -c SHA256SUMS.txt
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::Release already exists; files will not be overwritten"
+            exit 1
+          fi
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$tag" -f "sha=$target" >/dev/null
+          gh release create "$tag" DeepSuki-QSign-windows-x64.zip DeepSuki-QSign-linux-x64.tar.gz deepsuki-qsign-source.zip SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --verify-tag --latest --title "DeepSuki-QSign $tag" --notes "修复 Windows 服务启动误用旧 wrapper.node 哈希的问题。启动与运行时准备共用校验值，不降低 SHA-256 验证要求。Windows QQ 9.9.38-55398 和 Linux QQ 3.2.36-55173 的运行时基线不变。"
