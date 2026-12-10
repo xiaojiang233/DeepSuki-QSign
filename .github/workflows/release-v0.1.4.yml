@@ -85,6 +85,7 @@ jobs:
           tag=v0.1.4
           target=a62935a738f6a9e5d6ff433201f1957a63ff144e
           cd dist
+          sed -i 's/\r$//' SHA256SUMS.txt
           test "$(wc -l < SHA256SUMS.txt)" -eq 3
           for file in DeepSuki-QSign-windows-x64.zip DeepSuki-QSign-linux-x64.tar.gz deepsuki-qsign-source.zip; do
             test -s "$file"
