@@ -617,10 +617,10 @@ def main() -> int:
         LOGGER.error(f"wrapper.node not found at {WRAPPER_PATH}")
         return 1
     if os.name == "nt":
-        expected = "6f6e0dbde60ed2d1e11fe3bed9520e197b8ce074b8c8087d2fd3deb45f85e47a"
-        with open(WRAPPER_PATH, "rb") as wrapper:
-            digest = hashlib.file_digest(wrapper, "sha256").hexdigest() if hasattr(hashlib, "file_digest") else hashlib.sha256(wrapper.read()).hexdigest()
-        if digest != expected:
+        # Use the same pin that validates the extracted Windows runtime.
+        from prepare_windows import verify_wrapper
+
+        if not verify_wrapper(WRAPPER_PATH):
             LOGGER.error("Unsupported Windows wrapper.node: SHA-256 mismatch")
             return 1
     else:
